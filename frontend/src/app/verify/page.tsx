@@ -1,0 +1,122 @@
+'use client';
+
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { diceApi } from '@/lib/api';
+import toast from 'react-hot-toast';
+import Link from 'next/link';
+import * as crypto from 'crypto';
+
+export default function VerifyPage() {
+  const [betId, setBetId] = useState('');
+  const [result, setResult] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  const verify = async () => {
+    if (!betId.trim()) { toast.error('Enter a bet ID'); return; }
+    setLoading(true);
+    try {
+      const res = await diceApi.verify(betId);
+      setResult(res.data);
+    } catch {
+      toast.error('Bet not found');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-casino-bg">
+      <div className="bg-casino-surface border-b border-casino-border px-6 py-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-2xl">🔍</span>
+          <span className="font-black text-xl">Verify Bet</span>
+        </div>
+        <Link href="/game/dice" className="text-sm text-casino-accent hover:underline">Back to Casino</Link>
+      </div>
+
+      <div className="max-w-2xl mx-auto p-6 space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="card-casino space-y-4"
+        >
+          <h1 className="text-xl font-black">Provably Fair Verification</h1>
+          <p className="text-sm text-gray-400">
+            Every bet is provably fair. Enter your bet ID to verify the result using SHA-256.
+          </p>
+
+          <div>
+            <label className="block text-sm text-gray-400 mb-2">Bet ID</label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={betId}
+                onChange={(e) => setBetId(e.target.value)}
+                placeholder="Enter bet ID..."
+                className="input-casino flex-1 font-mono"
+              />
+              <button onClick={verify} disabled={loading} className="btn-primary py-3 px-6">
+                {loading ? <div className="spinner" /> : 'Verify'}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
+        {result && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="card-casino space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <div className={`w-3 h-3 rounded-full ${result.isValid ? 'bg-casino-green' : 'bg-casino-red'}`} />
+              <span className={`font-bold ${result.isValid ? 'text-casino-green' : 'text-casino-red'}`}>
+                {result.isValid ? '✅ Verified - Fair Result' : '❌ Invalid - Tampered!'}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {[
+                { label: 'Server Seed', value: result.serverSeed },
+                { label: 'Client Seed', value: result.clientSeed },
+                { label: 'Nonce', value: result.nonce },
+                { label: 'Hash (SHA-256)', value: result.hash },
+              ].map((item) => (
+                <div key={item.label}>
+                  <label className="text-xs text-gray-500">{item.label}</label>
+                  <div className="bg-casino-bg rounded-lg px-3 py-2 font-mono text-xs break-all border border-casino-border">
+                    {item.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-casino-accent/10 border border-casino-accent/30 rounded-xl p-4 text-sm">
+              <div className="font-semibold mb-2">How to verify manually:</div>
+              <ol className="space-y-1 text-gray-400 text-xs">
+                <li>1. Create HMAC-SHA256 using Server Seed as key</li>
+                <li>2. Message: <code className="text-casino-accent">{`${result.serverSeed}:${result.clientSeed}:${result.nonce}`}</code></li>
+                <li>3. Compare result to stored hash above</li>
+              </ol>
+            </div>
+
+            {result.roll !== undefined && (
+              <div className="text-center p-4 bg-casino-bg/50 rounded-xl">
+                <div className="text-sm text-gray-400 mb-1">Roll Result</div>
+                <div className="text-4xl font-black text-casino-gold">{result.roll.toFixed(2)}</div>
+              </div>
+            )}
+          </motion.div>
+        )}
+
+        {/* Explanation */}
+        <div className="card-casino space-y-3 text-sm text-gray-400">
+          <h2 className="font-bold text-white">About Provably Fair</h2>
+          <p>Before each bet, the server generates a secret seed and provides you with a SHA-256 hash of that seed. After the bet, the server reveals the seed so you can verify the result was not manipulated.</p>
+          <p>The result is generated by: <code className="text-casino-accent">HMAC-SHA256(serverSeed, &quot;{'{serverSeed}:{clientSeed}:{nonce}'}&quot;)</code></p>
+        </div>
+      </div>
+    </div>
+  );
+}

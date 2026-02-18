@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  SUB_ADMIN
+  USER
+}
+
+enum TransactionType {
+  BET
+  WIN
+  BONUS
+  ADMIN_ADJUST
+  REFERRAL_COMMISSION
+}
+
+enum GameType {
+  DICE
+  CRASH
+  MINES
+  ROULETTE
+  BLACKJACK
+  SLOTS
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  username      String    @unique
+  password      String
+  role          Role      @default(USER)
+  balance       Float     @default(0)
+  referralCode  String?   @unique
+  referredById  String?
+  referredBy    User?     @relation("Referrals", fields: [referredById], references: [id])
+  referrals     User[]    @relation("Referrals")
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  bets                Bet[]
+  transactions        Transaction[]
+  referralEarnings    ReferralEarning[] @relation("SubAdminEarnings")
+  referralGenerations ReferralEarning[] @relation("UserBetEarnings")
+
+  @@index([email])
+  @@index([referralCode])
+}
+
+model Bet {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  game        GameType
+  betAmount   Float
+  winAmount   Float     @default(0)
+  multiplier  Float     @default(0)
+  profit      Float     @default(0)
+  gameData    Json?
+  serverSeed  String
+  clientSeed  String
+  nonce       Int
+  hash        String
+  isWin       Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  referralEarning ReferralEarning?
+
+  @@index([userId])
+  @@index([game])
+  @@index([createdAt])
+}
+
+model Transaction {
+  id        String          @id @default(uuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id])
+  type      TransactionType
+  amount    Float
+  balanceBefore Float
+  balanceAfter  Float
+  description   String?
+  createdAt DateTime        @default(now())
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model ReferralEarning {
+  id          String   @id @default(uuid())
+  subAdminId  String
+  subAdmin    User     @relation("SubAdminEarnings", fields: [subAdminId], references: [id])
+  userId      String
+  user        User     @relation("UserBetEarnings", fields: [userId], references: [id])
+  betId       String   @unique
+  bet         Bet      @relation(fields: [betId], references: [id])
+  profit      Float
+  commission  Float
+  percentage  Float
+  createdAt   DateTime @default(now())
+
+  @@index([subAdminId])
+  @@index([userId])
+}
+
+model GameConfig {
+  id         String   @id @default(uuid())
+  game       GameType @unique
+  rtp        Float    @default(97.0)
+  isEnabled  Boolean  @default(true)
+  minBet     Float    @default(0.1)
+  maxBet     Float    @default(10000)
+  config     Json?
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+}
+
+model SystemConfig {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
